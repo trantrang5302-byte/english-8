@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Earth in Danger - Save the Planet</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom Styles & Animations */
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&display=swap');
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+            overflow-x: hidden;
+            user-select: none;
+        }
+
+        .screen {
+            display: none;
+            animation: fadeIn 0.5s ease-out;
+        }
+        .screen.active {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            height: 100%;
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            50% { transform: translateX(5px); }
+            75% { transform: translateX(-5px); }
+        }
+        .shake { animation: shake 0.4s ease-in-out; }
+
+        @keyframes pulse-green {
+            0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+        }
+        .pulse-green { animation: pulse-green 1s infinite; }
+
+        /* Level 4: Match List */
+        .match-btn { transition: all 0.2s; }
+        .match-btn.selected { background-color: #3b82f6; border-color: #60a5fa; color: white; transform: scale(1.05); }
+        .match-btn.matched { background-color: #10b981; border-color: #34d399; color: white; opacity: 0.5; pointer-events: none; }
+        .match-btn.error { background-color: #ef4444; border-color: #f87171; color: white; }
+
+        /* Level 6 Builder */
+        #planet-svg { transition: all 1s ease-in-out; }
+        .builder-btn { transition: transform 0.2s; }
+        .builder-btn:hover { transform: scale(1.05); }
+        .builder-btn:disabled { opacity: 0; pointer-events: none; transform: scale(0); transition: all 0.5s; }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col">
+
+    <!-- Global HUD -->
+    <header id="hud" class="hidden w-full p-4 bg-slate-800/80 backdrop-blur-md border-b border-slate-700 shadow-lg z-50 sticky top-0 flex flex-col gap-2">
+        <div class="flex justify-between items-center max-w-6xl mx-auto w-full">
+            <div class="flex items-center gap-2">
+                <div class="bg-rose-500/20 text-rose-400 border border-rose-500/50 px-3 py-1.5 rounded-full font-bold flex items-center gap-1.5 shadow-[0_0_10px_rgba(244,63,94,0.3)]">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+                    <span id="hud-hp">100</span>
+                </div>
+            </div>
+            <div class="text-center font-bold text-lg md:text-xl text-emerald-400 tracking-wider uppercase" id="hud-level-title">
+                Level 1
+            </div>
+            <div class="flex items-center gap-2">
+                <div class="bg-amber-500/20 text-amber-400 border border-amber-500/50 px-3 py-1.5 rounded-full font-bold flex items-center gap-1.5 shadow-[0_0_10px_rgba(245,158,11,0.3)]">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                    <span id="hud-score">0</span>
+                </div>
+            </div>
+        </div>
+        <!-- Progress Bar -->
+        <div class="w-full max-w-6xl mx-auto h-2 bg-slate-700 rounded-full overflow-hidden">
+            <div id="hud-progress" class="h-full bg-emerald-500 transition-all duration-500 ease-out w-[0%]"></div>
+        </div>
+    </header>
+
+    <main class="flex-grow relative flex flex-col overflow-y-auto overflow-x-hidden">
+        
+        <!-- START SCREEN -->
+        <div id="screen-start" class="screen active justify-center items-center p-6 text-center bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MDAiIGhlaWdodD0iNDAwIiB2aWV3Qm94PSIwIDAgNDAwIDQwMCI+PGNpcmNsZSBjeD0iMjAwIiBjeT0iMjAwIiByPSIyMDAiIGZpbGw9IiMwZjE3MmEiLz48Y2lyY2xlIGN4PSIyMDAiIGN5PSIyMDAiIHI9IjE4MCIgZmlsbD0iIzFZTDI5MyIvPjwvc3ZnPg==')] bg-cover bg-center">
+            <div class="absolute inset-0 bg-slate-900/80 backdrop-blur-sm z-0"></div>
+            <div class="z-10 max-w-2xl flex flex-col items-center">
+                <div class="w-32 h-32 mb-6 text-emerald-400">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="w-full h-full"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/><path d="m2 12 5.25-1.5L12 15l4.5-3L22 12"/><path d="M12 2v20"/><path d="m16.5 15.5 3 3"/><path d="m7.5 15.5-3 3"/><path d="m16.5 8.5 3-3"/><path d="m7.5 8.5-3-3"/></svg>
+                </div>
+                <h1 class="text-4xl md:text-6xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-cyan-400 mb-4 drop-shadow-lg uppercase tracking-tight">Earth in Danger</h1>
+                <h2 class="text-2xl md:text-3xl text-slate-300 font-semibold mb-8">Save the Planet</h2>
+                <p class="text-slate-400 mb-8 max-w-lg leading-relaxed">
+                    Welcome to the Unit 7 - Environment challenge! You have 6 missions. Test your vocabulary to heal the Earth. <br><br>
+                    <span class="text-emerald-400 font-bold">Correct answers = Score</span> | 
+                    <span class="text-rose-400 font-bold">Mistakes = -10 HP</span><br>
+                    Don't let your HP reach 0!
+                </p>
+                <button onclick="startGame()" class="px-8 py-4 bg-emerald-500 hover:bg-emerald-400 text-slate-900 font-bold rounded-full text-xl transition-transform hover:scale-105 shadow-[0_0_20px_rgba(16,185,129,0.5)]">
+                    START MISSION
+                </button>
+            </div>
+        </div>
+
+        <!-- LEVEL 1: DISCOVERY (Polluted City) -->
+        <div id="screen-l1" class="screen flex-grow justify-center items-center p-2 md:p-4">
+            <div class="max-w-5xl w-full flex flex-col h-full py-2">
+                <!-- Scientist & Dialog -->
+                <div class="flex items-center gap-3 md:gap-4 bg-slate-800 p-3 md:p-4 rounded-2xl border border-slate-700 mb-4 shrink-0 shadow-lg z-20">
+                    <div class="text-4xl md:text-5xl bg-slate-700 p-2 rounded-full border border-slate-600">🧑‍🔬</div>
+                    <div class="flex-grow">
+                        <h3 class="text-emerald-400 font-bold text-sm md:text-base">Dr. Green</h3>
+                        <p class="text-slate-200 text-xs md:text-sm italic">"Carbon dioxide is too high. Many species are in danger. Click objects in the polluted city to learn more."</p>
+                    </div>
+                    <div class="text-center min-w-[60px] md:min-w-[80px] bg-slate-900 p-2 rounded-xl border border-slate-700">
+                        <span class="text-[10px] md:text-xs text-slate-400 uppercase tracking-widest block mb-1">Found</span>
+                        <p class="text-lg md:text-xl font-bold text-emerald-400 leading-none" id="l1-progress">0/10</p>
+                    </div>
+                </div>
+
+                <!-- Scene Container -->
+                <div class="relative flex-grow bg-slate-900 rounded-2xl overflow-hidden border-2 border-slate-700 shadow-inner min-h-[50vh]">
+                    <!-- Sky/City bg -->
+                    <div class="absolute top-0 left-0 w-full h-[60%] bg-gradient-to-b from-slate-800 to-slate-700">
+                        <!-- Distant city silhouettes -->
+                        <div class="absolute bottom-0 w-full h-24 flex items-end opacity-20">
+                            <div class="w-16 h-16 bg-slate-900 mx-1"></div>
+                            <div class="w-12 h-24 bg-slate-900 mx-1"></div>
+                            <div class="w-20 h-12 bg-slate-900 mx-1"></div>
+                            <div class="w-10 h-20 bg-slate-900 mx-1"></div>
+                        </div>
+                    </div>
+                    <!-- Water bg -->
+                    <div class="absolute bottom-0 left-0 w-full h-[40%] bg-gradient-to-b from-teal-900/60 to-slate-900 border-t-2 border-teal-700/50 backdrop-blur-sm"></div>
+                    
+                    <!-- Objects injected here -->
+                    <div id="l1-scene-objects" class="absolute inset-0 w-full h-full z-10"></div>
+
+                    <!-- Word Discovery Popup -->
+                    <div id="l1-popup" class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-slate-800/95 backdrop-blur-md border-2 border-emerald-500 p-6 md:p-8 rounded-3xl shadow-[0_0_30px_rgba(16,185,129,0.3)] z-50 flex-col items-center text-center max-w-sm w-[90%] transition-opacity duration-300 opacity-0 pointer-events-none hidden">
+                        <div id="l1-popup-icon" class="text-6xl md:text-7xl mb-4 drop-shadow-lg">🏭</div>
+                        <h2 id="l1-popup-word" class="text-2xl md:text-3xl font-bold text-emerald-400 mb-1 uppercase tracking-wide">carbon dioxide</h2>
+                        <p id="l1-popup-meaning" class="text-lg md:text-xl text-slate-200 mb-4 font-semibold">khí CO2</p>
+                        <p id="l1-popup-desc" class="text-sm md:text-base text-slate-400 italic bg-slate-900/50 p-3 rounded-xl border border-slate-700">factory → release carbon dioxide</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- LEVEL 2: UNDERSTAND (TALK TO RESIDENTS) -->
+        <div id="screen-l2" class="screen flex-grow justify-start md:justify-center items-center p-2 md:p-4">
+            <div class="max-w-3xl w-full flex flex-col py-4 items-center my-auto min-h-min">
+                <div class="text-center mb-4 w-full shrink-0">
+                    <span class="text-emerald-400 font-bold tracking-widest uppercase text-sm">Level 2: Understand</span>
+                    <h2 class="text-2xl md:text-3xl font-bold">Talk to Residents</h2>
+                    <p class="text-slate-400 text-sm mt-1" id="l2-progress">Resident 1/10</p>
+                </div>
+                
+                <!-- City Scene -->
+                <div class="relative w-full max-w-2xl bg-slate-800 rounded-2xl border-2 border-slate-700 shadow-xl flex flex-col shrink-0">
+                    <!-- Background -->
+                    <div class="h-32 md:h-48 bg-gradient-to-b from-indigo-900 to-slate-800 relative flex items-end justify-center pb-2 border-b border-slate-700 shrink-0">
+                        <div class="absolute bottom-0 w-full flex justify-around opacity-30">
+                            <div class="w-16 h-20 md:h-32 bg-slate-900 rounded-t-lg"></div>
+                            <div class="w-24 h-24 md:h-40 bg-slate-900 rounded-t-lg"></div>
+                            <div class="w-20 h-16 md:h-28 bg-slate-900 rounded-t-lg"></div>
+                        </div>
+                        <!-- NPC Character -->
+                        <div id="l2-npc" class="text-6xl md:text-8xl z-10 drop-shadow-2xl transition-transform duration-300">🧑‍🔧</div>
+                    </div>
+                    
+                    <!-- Dialogue Area with Illustration & Hint -->
+                    <div class="p-3 md:p-6 flex flex-col gap-3 md:gap-4 bg-slate-800 rounded-b-2xl">
+                        
+                        <!-- Illustration + Hint + Quote -->
+                        <div class="flex flex-col sm:flex-row items-start sm:items-center gap-3 md:gap-4 bg-slate-900/50 p-3 md:p-4 rounded-2xl border border-slate-700">
+                            <!-- Illustration -->
+                            <div id="l2-illustration" class="text-4xl md:text-6xl drop-shadow-lg shrink-0 bg-slate-800 p-2 md:p-3 rounded-xl border border-slate-600 w-full sm:w-auto flex items-center justify-center">
+                                🖼️
+                            </div>
+                            
+                            <!-- Text Content -->
+                            <div class="flex-grow min-w-0 w-full">
+                                <div class="flex items-center gap-2 mb-2 flex-wrap">
+                                    <span class="bg-amber-500/20 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded text-[10px] md:text-xs font-bold uppercase tracking-wider whitespace-nowrap">🇻🇳 Hint</span>
+                                    <span id="l2-hint" class="text-slate-300 text-xs md:text-sm font-semibold italic truncate block w-full sm:w-auto mt-1 sm:mt-0">...</span>
+                                </div>
+                                <!-- Speech Bubble -->
+                                <div class="relative bg-slate-700 p-3 rounded-xl rounded-tl-none border border-slate-500 shadow-sm mt-1 md:mt-2">
+                                    <div class="absolute -top-2 left-4 w-3 h-3 bg-slate-700 border-t border-l border-slate-500 transform rotate-45 hidden sm:block"></div>
+                                    <p id="l2-quote" class="text-sm md:text-lg font-semibold text-white break-words">"..."</p>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Choices -->
+                        <div class="flex flex-col gap-2 md:gap-3" id="l2-options">
+                            <!-- Buttons injected here -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- LEVEL 3: APPLY (Fill Blank) -->
+        <div id="screen-l3" class="screen flex-grow justify-center items-center p-4">
+            <div class="max-w-3xl w-full flex flex-col items-center">
+                <div class="text-center mb-8 w-full">
+                    <span class="text-emerald-400 font-bold tracking-widest uppercase text-sm">Level 3: Apply</span>
+                    <h2 class="text-2xl md:text-3xl font-bold">Sentence Builder</h2>
+                    <p class="text-slate-400 text-sm mt-1" id="l3-progress">Question 1/10</p>
+                </div>
+                <div class="bg-slate-800 border border-slate-700 p-6 md:p-10 rounded-2xl shadow-xl w-full text-center mb-8">
+                    <p id="l3-sentence" class="text-2xl md:text-3xl font-semibold leading-relaxed text-slate-200">
+                        We should <span class="inline-block w-32 border-b-4 border-slate-500 mx-2 text-emerald-400"></span> endangered species.
+                    </p>
+                </div>
+                <div class="flex flex-wrap justify-center gap-3" id="l3-wordbank">
+                    <!-- Words injected here -->
+                </div>
+            </div>
+        </div>
+
+        <!-- LEVEL 4: ANALYZE (Cause/Effect) -->
+        <div id="screen-l4" class="screen flex-grow justify-center items-center p-4">
+            <div class="max-w-5xl w-full flex flex-col h-full py-4">
+                <div class="text-center mb-6 shrink-0">
+                    <span class="text-emerald-400 font-bold tracking-widest uppercase text-sm">Level 4: Analyze</span>
+                    <h2 class="text-2xl md:text-3xl font-bold">Cause & Effect</h2>
+                    <p class="text-slate-400 text-sm mt-1">Connect the cause (left) to its effect (right).</p>
+                    <p class="text-emerald-400 font-bold mt-2" id="l4-progress">Matched: 0/10</p>
+                </div>
+                <div class="flex-grow flex flex-col md:flex-row gap-8 overflow-hidden">
+                    <div class="flex-1 flex flex-col gap-3 overflow-y-auto pr-2 pb-4" id="l4-causes">
+                        <!-- Causes injected -->
+                    </div>
+                    <div class="flex-1 flex flex-col gap-3 overflow-y-auto pr-2 pb-4" id="l4-effects">
+                        <!-- Effects injected -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- LEVEL 5: EVALUATE (Decision) -->
+        <div id="screen-l5" class="screen flex-grow justify-center items-center p-4">
+            <div class="max-w-3xl w-full flex flex-col items-center">
+                <div class="text-center mb-8 w-full">
+                    <span class="text-emerald-400 font-bold tracking-widest uppercase text-sm">Level 5: Evaluate</span>
+                    <h2 class="text-2xl md:text-3xl font-bold">Decision Making</h2>
+                    <p class="text-slate-400 text-sm mt-1" id="l5-progress">Action 1/10</p>
+                </div>
+                <div class="bg-slate-800 border border-slate-700 p-8 rounded-2xl shadow-xl w-full text-center flex flex-col items-center">
+                    <div class="w-24 h-24 bg-slate-700 rounded-full flex items-center justify-center mb-6" id="l5-icon-container">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-12 h-12 text-slate-300"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                    </div>
+                    <h3 id="l5-action" class="text-3xl font-bold mb-10 text-white">Use plastic bags</h3>
+                    <div class="flex flex-col md:flex-row gap-4 w-full">
+                        <button onclick="l5MakeDecision(true)" class="flex-1 py-4 px-6 bg-emerald-600/20 border-2 border-emerald-500 text-emerald-400 rounded-xl hover:bg-emerald-600/40 font-bold text-xl transition-all shadow-[0_0_15px_rgba(16,185,129,0.2)]">
+                            GOOD IDEA ✔️
+                        </button>
+                        <button onclick="l5MakeDecision(false)" class="flex-1 py-4 px-6 bg-rose-600/20 border-2 border-rose-500 text-rose-400 rounded-xl hover:bg-rose-600/40 font-bold text-xl transition-all shadow-[0_0_15px_rgba(244,63,94,0.2)]">
+                            BAD IDEA ❌
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- LEVEL 6: CREATE (Builder) -->
+        <div id="screen-l6" class="screen flex-grow justify-center items-center p-4">
+            <div class="max-w-5xl w-full flex flex-col items-center">
+                <div class="text-center mb-4">
+                    <span class="text-emerald-400 font-bold tracking-widest uppercase text-sm">Level 6: Create</span>
+                    <h2 class="text-2xl md:text-3xl font-bold">Build a Healthy Earth</h2>
+                    <p class="text-slate-400 text-sm mt-1">Select ONLY the actions that save the planet!</p>
+                </div>
+                
+                <div class="relative w-full aspect-square md:aspect-video max-h-[60vh] flex items-center justify-center mt-8">
+                    <!-- Planet SVG -->
+                    <div class="absolute z-0 w-48 h-48 md:w-64 md:h-64" id="l6-planet">
+                        <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-[0_0_30px_rgba(52,211,153,0.5)]">
+                            <circle cx="50" cy="50" r="48" id="planet-base" fill="#334155" />
+                            <path id="planet-land" d="M 20 40 Q 30 20 50 30 T 70 20 T 80 50 Q 90 70 70 80 T 40 70 T 20 40 Z" fill="#475569" />
+                            <!-- Atmosphere glow -->
+                            <circle cx="50" cy="50" r="49" fill="none" id="planet-atm" stroke="#64748b" stroke-width="2" opacity="0.5"/>
+                        </svg>
+                    </div>
+                    <!-- Buttons Container -->
+                    <div class="absolute inset-0 z-10 flex flex-wrap justify-center items-center gap-4 md:gap-8 p-4" id="l6-actions">
+                        <!-- Buttons injected via JS around the planet -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- END SCREEN -->
+        <div id="screen-end" class="screen justify-center items-center p-6 text-center">
+            <div class="max-w-2xl bg-slate-800 border border-slate-700 p-8 md:p-12 rounded-3xl shadow-2xl flex flex-col items-center">
+                <div id="end-icon" class="w-32 h-32 mb-6">
+                    <!-- Icon injected -->
+                </div>
+                <h1 id="end-title" class="text-4xl md:text-5xl font-extrabold mb-2 uppercase tracking-tight">Game Over</h1>
+                <h2 id="end-subtitle" class="text-xl md:text-2xl text-slate-300 font-semibold mb-6">Evaluating...</h2>
+                
+                <div class="grid grid-cols-2 gap-6 w-full mb-8">
+                    <div class="bg-slate-900 p-4 rounded-xl border border-slate-700">
+                        <p class="text-slate-400 text-sm uppercase tracking-wider mb-1">Final Score</p>
+                        <p id="end-score" class="text-3xl font-bold text-amber-400">0</p>
+                    </div>
+                    <div class="bg-slate-900 p-4 rounded-xl border border-slate-700">
+                        <p class="text-slate-400 text-sm uppercase tracking-wider mb-1">Remaining HP</p>
+                        <p id="end-hp" class="text-3xl font-bold text-rose-400">0</p>
+                    </div>
+                </div>
+
+                <p id="end-desc" class="text-slate-400 mb-8 max-w-lg leading-relaxed">
+                    ...
+                </p>
+                <button onclick="location.reload()" class="px-8 py-4 bg-emerald-500 hover:bg-emerald-400 text-slate-900 font-bold rounded-full text-xl transition-transform hover:scale-105 shadow-[0_0_20px_rgba(16,185,129,0.5)]">
+                    PLAY AGAIN
+                </button>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        /** AUDIO SYSTEM (Web Audio API for standalone synthesis) **/
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new AudioContext();
+            }
+        }
+
+        function playTone(freq, type, duration, vol=0.1) {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        const SFX = {
+            success: () => { if(audioCtx) { playTone(600, 'sine', 0.1); setTimeout(()=>playTone(800, 'sine', 0.2), 100); } },
+            error: () => { if(audioCtx) { playTone(150, 'sawtooth', 0.3, 0.2); } },
+            click: () => { if(audioCtx) { playTone(400, 'sine', 0.05, 0.05); } },
+            win: () => { if(audioCtx) { [400,500,600,800,1000].forEach((f,i)=>setTimeout(()=>playTone(f,'sine',0.2), i*150)); } },
+            lose: () => { if(audioCtx) { [300,250,200,150].forEach((f,i)=>setTimeout(()=>playTone(f,'sawtooth',0.4, 0.2), i*300)); } }
+        };
+
+        /** GAME DATA **/
+        const level2Data = [
+            { npc: '👩‍💼', img: '🏭', hint: 'khí CO2', quote: "The factory makes carbon dioxide.", opts: ["It is a bad gas.", "It is clean water."], ans: 0 },
+            { npc: '🧑‍🌾', img: '🏡', hint: 'môi trường sống', quote: "Animals need a safe habitat.", opts: ["A type of food.", "A place to live."], ans: 1 },
+            { npc: '👨‍🔧', img: '☠️', hint: 'độc hại', quote: "This water is toxic!", opts: ["That means it is dangerous.", "That means it is clean."], ans: 0 },
+            { npc: '👩‍🏫', img: '🐼', hint: 'loài có nguy cơ tuyệt chủng', quote: "Save the endangered species!", opts: ["Animals that might die out.", "Animals that are very common."], ans: 0 },
+            { npc: '🧑‍🎓', img: '📦', hint: 'sản phẩm', quote: "This is a new product.", opts: ["A wild animal.", "Something we make."], ans: 1 },
+            { npc: '🧔', img: '🌍', hint: 'hệ sinh thái', quote: "The ecosystem is huge.", opts: ["Plants, animals, and nature.", "Just one single tree."], ans: 0 },
+            { npc: '👧', img: '🦭', hint: 'bò biển', quote: "Look at the dugong!", opts: ["A flying bird.", "A sea animal."], ans: 1 },
+            { npc: '👴', img: '🪦', hint: 'sự tuyệt chủng', quote: "We must stop their extinction.", opts: ["Disappearing forever.", "Growing bigger and stronger."], ans: 0 },
+            { npc: '👩‍⚕️', img: '💨', hint: 'khí oxy', quote: "Trees give us oxygen.", opts: ["Dirty water.", "The gas we need to breathe."], ans: 1 },
+            { npc: '👨‍🍳', img: '🥤', hint: 'dùng một lần', quote: "No more single-use plastic!", opts: ["Used only one time.", "Used forever."], ans: 0 }
+        ];
+
+        const level3Data = [
+            { text: "We should ___ endangered species.", ans: "protect" },
+            { text: "Factories ___ harmful gases.", ans: "release" },
+            { text: "Plastic bags are ___ products.", ans: "single-use" },
+            { text: "The forest is an animal’s ___.", ans: "habitat" },
+            { text: "Too much CO2 increases ___ footprint.", ans: "carbon" },
+            { text: "This chemical is very ___.", ans: "toxic" },
+            { text: "Dolphins are a ___.", ans: "species" },
+            { text: "We must ___ in environmental activities.", ans: "participate" },
+            { text: "Fish live in a marine ___.", ans: "ecosystem" },
+            { text: "Humans are ___ of cities.", ans: "residents" }
+        ];
+
+        const level4Data = [
+            { cause: "release toxic substances", effect: "ecosystem damage" },
+            { cause: "ecosystem damage", effect: "endangered species" },
+            { cause: "endangered species", effect: "extinction" },
+            { cause: "too much carbon dioxide", effect: "climate change" },
+            { cause: "cutting trees", effect: "habitat loss" },
+            { cause: "habitat loss", effect: "species decline" },
+            { cause: "pollution", effect: "toxic environment" },
+            { cause: "plastic waste", effect: "ocean damage" },
+            { cause: "ocean damage", effect: "coral death" },
+            { cause: "coral death", effect: "ecosystem imbalance" }
+        ];
+
+        const level5Data = [
+            { action: "Use plastic bags", isGood: false },
+            { action: "Protect animals", isGood: true },
+            { action: "Throw waste in river", isGood: false },
+            { action: "Plant trees", isGood: true },
+            { action: "Ignore pollution", isGood: false },
+            { action: "Reduce single-use plastic", isGood: true },
+            { action: "Release chemicals", isGood: false },
+            { action: "Join clean-up activity", isGood: true },
+            { action: "Hunt endangered species", isGood: false },
+            { action: "Save water", isGood: true }
+        ];
+
+        const level6Data = {
+            good: ["protect ecosystem", "reduce carbon footprint", "stop toxic substances", "save endangered species", "reduce single-use plastic"],
+            bad: ["release chemicals", "increase pollution", "destroy habitat", "overuse plastic", "ignore environment"]
+        };
+
+        /** STATE **/
+        let hp = 100;
+        let score = 0;
+        const totalLevels = 6;
+        let currentLevel = 0; // 0 = start
+
+        /** UTILS **/
+        function getEl(id) { return document.getElementById(id); }
+        
+        function shuffle(array) {
+            let currentIndex = array.length, randomIndex;
+            while (currentIndex != 0) {
+                randomIndex = Math.floor(Math.random() * currentIndex);
+                currentIndex--;
+                [array[currentIndex], array[randomIndex]] = [array[randomIndex], array[currentIndex]];
+            }
+            return array;
+        }
+
+        function switchScreen(id) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            getEl(id).classList.add('active');
+            window.scrollTo(0,0);
+        }
+
+        function updateHUD(levelName) {
+            if (currentLevel > 0) getEl('hud').classList.remove('hidden');
+            getEl('hud-hp').innerText = hp;
+            getEl('hud-score').innerText = score;
+            if (levelName) getEl('hud-level-title').innerText = levelName;
+            
+            // Progress logic
+            let progress = ((currentLevel - 1) / totalLevels) * 100;
+            getEl('hud-progress').style.width = `${progress}%`;
+        }
+
+        function takeDamage() {
+            hp -= 10;
+            if (hp < 0) hp = 0;
+            SFX.error();
+            document.body.classList.add('shake');
+            setTimeout(() => document.body.classList.remove('shake'), 400);
+            updateHUD();
+            if (hp <= 0) {
+                setTimeout(endGame, 500);
+            }
+        }
+
+        function addScore() {
+            score += 10;
+            SFX.success();
+            getEl('hud-score').parentElement.classList.add('pulse-green');
+            setTimeout(() => getEl('hud-score').parentElement.classList.remove('pulse-green'), 1000);
+            updateHUD();
+        }
+
+        /** CORE FLOW **/
+        function startGame() {
+            initAudio();
+            hp = 100; score = 0; currentLevel = 1;
+            updateHUD('Level 1: Discovery');
+            startLevel1();
+        }
+
+        function levelComplete() {
+            currentLevel++;
+            if (currentLevel > totalLevels) {
+                setTimeout(endGame, 1000);
+            } else {
+                updateHUD(`Level ${currentLevel}`);
+                getEl('hud-progress').style.width = `${((currentLevel - 1) / totalLevels) * 100}%`;
+                setTimeout(() => {
+                    if (currentLevel === 2) startLevel2();
+                    if (currentLevel === 3) startLevel3();
+                    if (currentLevel === 4) startLevel4();
+                    if (currentLevel === 5) startLevel5();
+                    if (currentLevel === 6) startLevel6();
+                }, 500);
+            }
+        }
+
+        /** LEVEL 1: DISCOVERY (NEW) **/
+        const l1SceneData = [
+            { id: 'f1', icon: '🏭', word: 'carbon dioxide', meaning: 'khí CO2', desc: 'factory → release carbon dioxide', top: '15%', left: '10%' },
+            { id: 'f2', icon: '🛢️', word: 'toxic', meaning: 'độc hại', desc: 'Chemicals leaking into the environment.', top: '45%', left: '25%' },
+            { id: 'f3', icon: '🪸', word: 'coral', meaning: 'san hô', desc: 'ocean → coral dying', top: '75%', left: '80%' },
+            { id: 'f4', icon: '🦭', word: 'dugong', meaning: 'bò biển', desc: 'A marine resident losing its home.', top: '70%', left: '40%' },
+            { id: 'f5', icon: '🐼', word: 'endangered species', meaning: 'loài có nguy cơ tuyệt chủng', desc: 'animal → endangered species', top: '45%', left: '80%' },
+            { id: 'f6', icon: '🥤', word: 'single-use', meaning: 'dùng một lần', desc: 'Plastic waste thrown everywhere.', top: '55%', left: '15%' },
+            { id: 'f7', icon: '🪵', word: 'habitat', meaning: 'môi trường sống', desc: 'Trees are cut down, destroying homes.', top: '40%', left: '50%' },
+            { id: 'f8', icon: '💨', word: 'oxygen', meaning: 'khí oxy', desc: 'Smog reduces the clean air we breathe.', top: '10%', left: '70%' },
+            { id: 'f9', icon: '👣', word: 'carbon footprint', meaning: 'dấu chân carbon', desc: 'The mark our pollution leaves behind.', top: '50%', left: '60%' },
+            { id: 'f10', icon: '🪦', word: 'extinction', meaning: 'sự tuyệt chủng', desc: 'When a species is gone forever.', top: '35%', left: '35%' }
+        ];
+
+        let l1FoundCount = 0;
+        let l1FoundItems = new Set();
+        let l1PopupTimer = null;
+
+        function startLevel1() {
+            switchScreen('screen-l1');
+            l1FoundCount = 0;
+            l1FoundItems.clear();
+            getEl('l1-progress').innerText = '0/10';
+            
+            const scene = getEl('l1-scene-objects');
+            scene.innerHTML = '';
+            
+            l1SceneData.forEach(item => {
+                const btn = document.createElement('button');
+                btn.className = 'absolute text-4xl md:text-5xl transition-all duration-300 hover:scale-125 filter drop-shadow-[0_4px_4px_rgba(0,0,0,0.5)] animate-pulse hover:animate-none flex items-center justify-center z-10';
+                btn.style.top = item.top;
+                btn.style.left = item.left;
+                btn.innerHTML = `
+                    <div class="relative">
+                        ${item.icon}
+                        <div id="check-${item.id}" class="absolute -top-2 -right-2 bg-emerald-500 border border-slate-900 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] opacity-0 transition-opacity">✔️</div>
+                    </div>
+                `;
+                btn.onclick = () => l1Discover(item, btn);
+                scene.appendChild(btn);
+            });
+        }
+
+        function l1Discover(item, btn) {
+            if (l1FoundItems.has(item.id)) return; // Only trigger once per object
+            
+            SFX.success();
+            l1FoundItems.add(item.id);
+            l1FoundCount++;
+            
+            // Visual feedback for clicked object
+            btn.classList.remove('animate-pulse');
+            btn.classList.add('opacity-50', 'scale-90');
+            getEl(`check-${item.id}`).classList.remove('opacity-0');
+            
+            // Show Popup
+            const popup = getEl('l1-popup');
+            getEl('l1-popup-icon').innerText = item.icon;
+            getEl('l1-popup-word').innerText = item.word;
+            getEl('l1-popup-meaning').innerText = item.meaning;
+            getEl('l1-popup-desc').innerText = item.desc;
+            
+            popup.classList.remove('hidden');
+            popup.style.display = 'flex';
+            setTimeout(() => popup.classList.remove('opacity-0'), 10);
+            
+            getEl('l1-progress').innerText = `${l1FoundCount}/10`;
+            addScore(); 
+            
+            if (l1PopupTimer) clearTimeout(l1PopupTimer);
+            l1PopupTimer = setTimeout(() => {
+                popup.classList.add('opacity-0');
+                setTimeout(() => {
+                    popup.classList.add('hidden');
+                    popup.style.display = 'none';
+                    if (l1FoundCount === l1SceneData.length) {
+                        levelComplete();
+                    }
+                }, 300);
+            }, 2500);
+        }
+
+        /** LEVEL 2: UNDERSTAND (TALK TO RESIDENTS) **/
+        let l2CurrentQ = 0;
+        
+        function startLevel2() {
+            switchScreen('screen-l2');
+            l2CurrentQ = 0;
+            l2RenderQ();
+        }
+
+        function l2RenderQ() {
+            if (l2CurrentQ >= level2Data.length) {
+                levelComplete();
+                return;
+            }
+            const q = level2Data[l2CurrentQ];
+            getEl('l2-progress').innerText = `Resident ${l2CurrentQ + 1}/10`;
+            
+            // Reset NPC styles
+            const npcEl = getEl('l2-npc');
+            npcEl.innerText = q.npc;
+            npcEl.classList.remove('scale-110', 'rotate-12', '-rotate-12');
+            
+            // Update Text & Illustration
+            getEl('l2-illustration').innerText = q.img;
+            getEl('l2-hint').innerText = q.hint;
+            getEl('l2-quote').innerText = `"${q.quote}"`;
+            
+            const optsContainer = getEl('l2-options');
+            optsContainer.innerHTML = '';
+            
+            q.opts.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'py-3 px-5 bg-slate-700 hover:bg-slate-600 border border-slate-500 hover:border-emerald-400 rounded-xl font-medium transition-all text-left text-slate-200 shadow-sm text-sm md:text-base';
+                btn.innerText = opt;
+                btn.onclick = () => l2CheckAns(idx, btn);
+                optsContainer.appendChild(btn);
+            });
+        }
+
+        function l2CheckAns(idx, btn) {
+            const q = level2Data[l2CurrentQ];
+            const allBtns = getEl('l2-options').querySelectorAll('button');
+            allBtns.forEach(b => b.disabled = true);
+            const npcEl = getEl('l2-npc');
+
+            if (idx === q.ans) {
+                // Correct - NPC Happy
+                btn.classList.replace('bg-slate-900/60', 'bg-emerald-600');
+                btn.classList.replace('border-slate-600', 'border-emerald-500');
+                btn.classList.add('text-white', 'shadow-[0_0_15px_rgba(16,185,129,0.3)]');
+                addScore();
+                
+                npcEl.innerText = '😊'; 
+                npcEl.classList.add('scale-110');
+                
+                setTimeout(() => { l2CurrentQ++; l2RenderQ(); }, 1200);
+            } else {
+                // Wrong - NPC Angry/Sad
+                btn.classList.replace('bg-slate-900/60', 'bg-rose-600');
+                btn.classList.replace('border-slate-600', 'border-rose-500');
+                btn.classList.add('text-white');
+                takeDamage();
+                
+                npcEl.innerText = '😠'; 
+                npcEl.classList.add('-rotate-12');
+                
+                // Highlight the correct answer
+                allBtns[q.ans].classList.replace('bg-slate-900/60', 'bg-emerald-600/50');
+                allBtns[q.ans].classList.replace('border-slate-600', 'border-emerald-500');
+                allBtns[q.ans].classList.add('text-white');
+                
+                setTimeout(() => { l2CurrentQ++; l2RenderQ(); }, 1800);
+            }
+        }
+
+        /** LEVEL 3: APPLY **/
+        let l3CurrentQ = 0;
+        let l3WordBank = [];
+
+        function startLevel3() {
+            switchScreen('screen-l3');
+            l3CurrentQ = 0;
+            l3WordBank = shuffle(level3Data.map(q => q.ans));
+            l3RenderQ();
+            l3RenderBank();
+        }
+
+        function l3RenderQ() {
+            if (l3CurrentQ >= level3Data.length) {
+                levelComplete();
+                return;
+            }
+            getEl('l3-progress').innerText = `Question ${l3CurrentQ + 1}/10`;
+            let text = level3Data[l3CurrentQ].text;
+            text = text.replace('___', `<span id="l3-blank" class="inline-block min-w-[8rem] px-4 py-1 border-b-4 border-slate-500 mx-2 text-emerald-400 bg-slate-900/50 rounded-t shadow-inner"></span>`);
+            getEl('l3-sentence').innerHTML = text;
+        }
+
+        function l3RenderBank() {
+            const container = getEl('l3-wordbank');
+            container.innerHTML = '';
+            l3WordBank.forEach(word => {
+                const btn = document.createElement('button');
+                btn.className = 'py-2 px-4 bg-slate-700 border border-slate-600 rounded-lg hover:bg-slate-600 transition-colors font-semibold text-sm md:text-base';
+                btn.innerText = word;
+                btn.dataset.word = word;
+                btn.onclick = () => l3CheckWord(word, btn);
+                container.appendChild(btn);
+            });
+        }
+
+        function l3CheckWord(word, btn) {
+            const correctAns = level3Data[l3CurrentQ].ans;
+            if (word === correctAns) {
+                getEl('l3-blank').innerText = word;
+                getEl('l3-blank').classList.replace('border-slate-500', 'border-emerald-500');
+                btn.style.display = 'none'; // remove from bank
+                // Remove from internal array
+                l3WordBank = l3WordBank.filter(w => w !== word);
+                addScore();
+                
+                const allBtns = getEl('l3-wordbank').querySelectorAll('button');
+                allBtns.forEach(b => b.disabled = true);
+
+                setTimeout(() => {
+                    l3CurrentQ++;
+                    l3RenderQ();
+                    const allBtnsReset = getEl('l3-wordbank').querySelectorAll('button');
+                    allBtnsReset.forEach(b => b.disabled = false);
+                }, 1000);
+            } else {
+                btn.classList.add('bg-rose-600', 'border-rose-500');
+                takeDamage();
+                setTimeout(() => {
+                    btn.classList.remove('bg-rose-600', 'border-rose-500');
+                }, 500);
+            }
+        }
+
+        /** LEVEL 4: ANALYZE **/
+        let l4SelectedCause = null;
+        let l4SelectedEffect = null;
+        let l4Matches = 0;
+
+        function startLevel4() {
+            switchScreen('screen-l4');
+            l4Matches = 0; l4SelectedCause = null; l4SelectedEffect = null;
+            getEl('l4-progress').innerText = `Matched: 0/10`;
+
+            const causesContainer = getEl('l4-causes');
+            const effectsContainer = getEl('l4-effects');
+            causesContainer.innerHTML = '';
+            effectsContainer.innerHTML = '';
+
+            let causes = shuffle([...level4Data]);
+            let effects = shuffle([...level4Data]);
+
+            causes.forEach(item => {
+                const btn = document.createElement('button');
+                btn.className = 'match-btn w-full p-4 bg-slate-800 border-2 border-slate-700 rounded-xl text-left font-semibold hover:border-blue-500';
+                btn.innerText = item.cause;
+                btn.dataset.val = item.cause;
+                btn.dataset.type = 'cause';
+                btn.onclick = () => l4Select(btn);
+                causesContainer.appendChild(btn);
+            });
+
+            effects.forEach(item => {
+                const btn = document.createElement('button');
+                btn.className = 'match-btn w-full p-4 bg-slate-800 border-2 border-slate-700 rounded-xl text-left font-semibold hover:border-blue-500';
+                btn.innerText = item.effect;
+                btn.dataset.val = item.effect;
+                btn.dataset.type = 'effect';
+                btn.onclick = () => l4Select(btn);
+                effectsContainer.appendChild(btn);
+            });
+        }
+
+        function l4Select(btn) {
+            SFX.click();
+            if (btn.classList.contains('matched')) return;
+
+            // Deselect others in same column
+            const container = btn.dataset.type === 'cause' ? getEl('l4-causes') : getEl('l4-effects');
+            container.querySelectorAll('.match-btn').forEach(b => {
+                if(!b.classList.contains('matched')) b.classList.remove('selected', 'bg-blue-600', 'border-blue-400');
+            });
+
+            btn.classList.add('selected', 'bg-blue-600', 'border-blue-400');
+
+            if (btn.dataset.type === 'cause') l4SelectedCause = btn;
+            else l4SelectedEffect = btn;
+
+            if (l4SelectedCause && l4SelectedEffect) {
+                l4CheckMatch();
+            }
+        }
+
+        function l4CheckMatch() {
+            const causeText = l4SelectedCause.dataset.val;
+            const effectText = l4SelectedEffect.dataset.val;
+            
+            const isMatch = level4Data.some(item => item.cause === causeText && item.effect === effectText);
+
+            const cBtn = l4SelectedCause;
+            const eBtn = l4SelectedEffect;
+            l4SelectedCause = null; l4SelectedEffect = null;
+
+            if (isMatch) {
+                cBtn.classList.replace('selected', 'matched');
+                eBtn.classList.replace('selected', 'matched');
+                cBtn.classList.remove('bg-blue-600', 'border-blue-400');
+                eBtn.classList.remove('bg-blue-600', 'border-blue-400');
+                addScore();
+                l4Matches++;
+                getEl('l4-progress').innerText = `Matched: ${l4Matches}/10`;
+                if (l4Matches === level4Data.length) {
+                    setTimeout(levelComplete, 1000);
+                }
+            } else {
+                cBtn.classList.replace('selected', 'error');
+                eBtn.classList.replace('selected', 'error');
+                takeDamage();
+                setTimeout(() => {
+                    cBtn.classList.remove('error', 'bg-blue-600', 'border-blue-400');
+                    eBtn.classList.remove('error', 'bg-blue-600', 'border-blue-400');
+                }, 800);
+            }
+        }
+
+        /** LEVEL 5: EVALUATE **/
+        let l5CurrentQ = 0;
+        let l5DataShuffled = [];
+
+        function startLevel5() {
+            switchScreen('screen-l5');
+            l5CurrentQ = 0;
+            l5DataShuffled = shuffle([...level5Data]);
+            l5RenderQ();
+        }
+
+        function l5RenderQ() {
+            if (l5CurrentQ >= l5DataShuffled.length) {
+                levelComplete();
+                return;
+            }
+            getEl('l5-progress').innerText = `Action ${l5CurrentQ + 1}/10`;
+            getEl('l5-action').innerText = l5DataShuffled[l5CurrentQ].action;
+            
+            // Reset buttons
+            const btns = getEl('screen-l5').querySelectorAll('button');
+            btns.forEach(b => b.disabled = false);
+        }
+
+        function l5MakeDecision(playerSaysGood) {
+            const item = l5DataShuffled[l5CurrentQ];
+            const btns = getEl('screen-l5').querySelectorAll('button');
+            btns.forEach(b => b.disabled = true);
+
+            if (playerSaysGood === item.isGood) {
+                addScore();
+                getEl('l5-icon-container').innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="w-16 h-16 pulse-green rounded-full"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+            } else {
+                takeDamage();
+                getEl('l5-icon-container').innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="w-16 h-16"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`;
+            }
+
+            setTimeout(() => {
+                getEl('l5-icon-container').innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-12 h-12 text-slate-300"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`;
+                l5CurrentQ++;
+                l5RenderQ();
+            }, 1000);
+        }
+
+        /** LEVEL 6: CREATE **/
+        let l6GoodFound = 0;
+        let l6TotalGood = level6Data.good.length;
+        let planetHealth = 0; // 0 to 5
+
+        function startLevel6() {
+            switchScreen('screen-l6');
+            l6GoodFound = 0;
+            planetHealth = 0;
+            updatePlanetVisuals();
+            
+            const container = getEl('l6-actions');
+            container.innerHTML = '';
+
+            let allActions = [];
+            level6Data.good.forEach(a => allActions.push({ text: a, isGood: true }));
+            level6Data.bad.forEach(a => allActions.push({ text: a, isGood: false }));
+            allActions = shuffle(allActions);
+
+            allActions.forEach((item, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'builder-btn px-4 py-2 md:px-6 md:py-3 bg-slate-800 border-2 border-slate-600 rounded-full font-bold text-sm md:text-base shadow-lg z-10 hover:bg-slate-700';
+                btn.innerText = item.text;
+                btn.onclick = () => l6SelectAction(btn, item.isGood);
+                container.appendChild(btn);
+            });
+        }
+
+        function l6SelectAction(btn, isGood) {
+            btn.disabled = true;
+            if (isGood) {
+                addScore();
+                l6GoodFound++;
+                planetHealth++;
+                updatePlanetVisuals();
+                if (l6GoodFound >= l6TotalGood) {
+                    setTimeout(endGame, 1500);
+                }
+            } else {
+                takeDamage();
+                btn.classList.replace('bg-slate-800', 'bg-rose-600');
+                btn.classList.replace('border-slate-600', 'border-rose-500');
+                planetHealth = Math.max(0, planetHealth - 1);
+                updatePlanetVisuals();
+            }
+        }
+
+        function updatePlanetVisuals() {
+            const base = getEl('planet-base');
+            const land = getEl('planet-land');
+            const atm = getEl('planet-atm');
+
+            const colors = [
+                { base: '#334155', land: '#475569', atm: '#64748b' }, // 0
+                { base: '#1e3a8a', land: '#3f6212', atm: '#38bdf8' }, // 1
+                { base: '#1d4ed8', land: '#4d7c0f', atm: '#7dd3fc' }, // 2
+                { base: '#2563eb', land: '#65a30d', atm: '#bae6fd' }, // 3
+                { base: '#3b82f6', land: '#84cc16', atm: '#e0f2fe' }, // 4
+                { base: '#0ea5e9', land: '#10b981', atm: '#f0f9ff' }  // 5 (Healthy)
+            ];
+
+            const c = colors[Math.min(5, planetHealth)];
+            base.setAttribute('fill', c.base);
+            land.setAttribute('fill', c.land);
+            atm.setAttribute('stroke', c.atm);
+            
+            if (planetHealth >= 5) {
+                getEl('l6-planet').classList.add('pulse-green');
+            }
+        }
+
+        /** END GAME **/
+        function endGame() {
+            getEl('hud').classList.add('hidden');
+            switchScreen('screen-end');
+            
+            getEl('end-score').innerText = score;
+            getEl('end-hp').innerText = hp;
+
+            const title = getEl('end-title');
+            const sub = getEl('end-subtitle');
+            const desc = getEl('end-desc');
+            const icon = getEl('end-icon');
+
+            if (hp <= 0) {
+                SFX.lose();
+                title.innerText = "Extinction!";
+                title.className = "text-4xl md:text-5xl font-extrabold mb-2 uppercase tracking-tight text-rose-500";
+                sub.innerText = "The planet couldn't survive.";
+                desc.innerText = "Your HP dropped to 0. The toxic substances and habitat loss caused irreversible damage. You must study the vocabulary harder and try again!";
+                icon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="#f43f5e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="w-full h-full"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>`;
+            } else if (score < 450) { 
+                SFX.win();
+                title.innerText = "Damaged Earth";
+                title.className = "text-4xl md:text-5xl font-extrabold mb-2 uppercase tracking-tight text-amber-500";
+                sub.innerText = "You survived, but at a cost.";
+                desc.innerText = "You made some good decisions, but the ecosystem is still struggling. Review your vocabulary to reduce your carbon footprint and try for a perfect score!";
+                icon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="w-full h-full"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/><line x1="8" y1="15" x2="16" y2="15"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>`;
+            } else {
+                SFX.win();
+                title.innerText = "Healthy Planet!";
+                title.className = "text-4xl md:text-5xl font-extrabold mb-2 uppercase tracking-tight text-emerald-400";
+                sub.innerText = "Earth is safe thanks to you!";
+                desc.innerText = "Excellent job! You demonstrated mastery of environmental vocabulary and made perfect choices to protect endangered species and ecosystems.";
+                icon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="w-full h-full drop-shadow-[0_0_15px_rgba(52,211,153,0.8)]"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/><path d="m8 14 4-2 4 2"/><path d="M9 9h.01"/><path d="M15 9h.01"/></svg>`;
+            }
+        }
+    </script>
+</body>
+</html>
